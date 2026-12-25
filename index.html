@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星愿手势圣诞树 · 3D Gesture Christmas Tree</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%230b1020%27/%3E%3Cpath d=%27M16 6l2.9 6.2 6.8.8-5 4.7 1.3 6.7L16 21.1 9.9 24.4 11.2 17.7 6.2 13l6.8-.8z%27 fill=%27%23f6d379%27/%3E%3C/svg%3E" />
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <!-- 顶部轻量化控制栏 -->
+  <header class="hud-top">
+    <div class="brand-cluster">
+      <div class="brand-title">
+        <span class="brand-star">✦</span>
+        <span id="brand-text">星愿手势圣诞树</span>
+      </div>
+      <div class="status-pills">
+        <span id="theme-pill" class="pill pill-accent">璀璨鎏金</span>
+        <span id="mode-pill" class="pill">鼠标 / 触控模式</span>
+      </div>
+    </div>
+
+    <div class="action-cluster">
+      <button id="btn-camera" class="btn btn-primary" type="button">
+        <span class="btn-dot"></span>
+        <span id="btn-camera-label">开启手势摄像头</span>
+      </button>
+      <button id="btn-upload" class="btn" type="button" title="上传照片替换悬浮金色记忆球">
+        🖼️ 添加照片
+      </button>
+      <input id="photo-input" type="file" accept="image/*" multiple hidden />
+      <button id="btn-theme" class="btn" type="button" title="切换主题 (T)">🎨 切换主题</button>
+      <button id="btn-sound" class="btn" type="button" title="开关音效 (M)">🔔 音效: 开</button>
+      <button id="btn-guide" class="btn" type="button" title="查看手势指南">✨ 指南</button>
+      <button id="btn-clean" class="btn btn-icon" type="button" title="纯净全屏模式 (H)">👁️</button>
+    </div>
+  </header>
+
+  <!-- 轻提示气泡 -->
+  <div id="toast" class="toast" aria-live="polite"></div>
+
+  <!-- 纯净模式恢复按钮 -->
+  <button id="btn-restore-hud" class="restore-hud hidden" type="button">显示界面 (H)</button>
+
+  <!-- 手势指南弹窗 -->
+  <aside id="guide-panel" class="guide-panel hidden" role="dialog" aria-label="手势操作指南">
+    <div class="guide-header">
+      <h2>手势魔法指南</h2>
+      <button id="btn-close-guide" class="guide-close" type="button" aria-label="关闭">✕</button>
+    </div>
+    <ul class="guide-list">
+      <li><span class="g-ico">✊</span><div><strong>握拳 · 凝聚圣诞树</strong><p>星尘粒子聚拢成璀璨圣诞树，记忆球环绕飞舞</p></div></li>
+      <li><span class="g-ico">🖐</span><div><strong>张开手掌 · 星河绽放</strong><p>树体化作漫天旋转星河，金色记忆球向四周展开</p></div></li>
+      <li><span class="g-ico">🤏</span><div><strong>捏合 · 拾取记忆球</strong><p>将最近的金边水晶球拉至镜头前放大观赏（捏合时按 P 切换下一颗）</p></div></li>
+      <li><span class="g-ico">☝️</span><div><strong>单指 · 魔法星轨</strong><p>指尖在空中划出流动金沙星轨，灯带光波加速</p></div></li>
+      <li><span class="g-ico">✌️</span><div><strong>剪刀手 · 切换主题</strong><p>在璀璨鎏金、经典松绿、冰雪蓝银、玫瑰香槟间切换</p></div></li>
+      <li><span class="g-ico">👍</span><div><strong>点赞 · 礼花瑞雪</strong><p>在圣诞树周围绽放金色礼花并掀起旋风瑞雪</p></div></li>
+    </ul>
+    <div class="guide-footer">
+      <p>👋 <strong>手掌移动</strong>旋转视角 · 👐 <strong>双手开合</strong>缩放远近</p>
+      <p>🖱️ <strong>鼠标拖拽/滚轮</strong>旋转缩放 · ⌨️ <strong>1-6</strong> 切换状态 · <strong>T</strong> 换主题 · <strong>H</strong> 纯净模式</p>
+    </div>
+  </aside>
+
+  <!-- 右下角摄像头镜像画中画 (复刻参考图布局) -->
+  <div id="pip-box" class="pip-box hidden">
+    <video id="webcam" playsinline muted autoplay></video>
+    <canvas id="hand-overlay"></canvas>
+    <div id="pip-gesture-badge" class="pip-badge">等待识别手势…</div>
+  </div>
+
+  <!-- 底部手势快捷切换坞 -->
+  <nav class="gesture-dock" aria-label="手势状态切换">
+    <button class="dock-btn active" data-gesture="fist" type="button">
+      <span class="dock-ico">✊</span><span class="dock-txt">凝聚</span>
+    </button>
+    <button class="dock-btn" data-gesture="open" type="button">
+      <span class="dock-ico">🖐</span><span class="dock-txt">散开</span>
+    </button>
+    <button class="dock-btn" data-gesture="pinch" type="button">
+      <span class="dock-ico">🤏</span><span class="dock-txt">记忆球</span>
+    </button>
+    <button class="dock-btn" data-gesture="point" type="button">
+      <span class="dock-ico">☝️</span><span class="dock-txt">星轨</span>
+    </button>
+    <button class="dock-btn" data-gesture="victory" type="button">
+      <span class="dock-ico">✌️</span><span class="dock-txt">换色</span>
+    </button>
+    <button class="dock-btn" data-gesture="thumbs_up" type="button">
+      <span class="dock-ico">👍</span><span class="dock-txt">礼花</span>
+    </button>
+  </nav>
+
+  <!-- 邀请码闸门 -->
+  <div id="gate" class="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+    <div class="gate-card">
+      <div class="gate-star">✦</div>
+      <h1 id="gate-title">这棵树在等一个邀请码</h1>
+      <p class="gate-sub">六位字母或数字</p>
+      <form id="gate-form" autocomplete="off" novalidate>
+        <div class="gate-cells">
+          <input class="gc" maxlength="1" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="第 1 位" />
+          <input class="gc" maxlength="1" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="第 2 位" />
+          <input class="gc" maxlength="1" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="第 3 位" />
+          <input class="gc" maxlength="1" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="第 4 位" />
+          <input class="gc" maxlength="1" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="第 5 位" />
+          <input class="gc" maxlength="1" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="第 6 位" />
+        </div>
+        <p id="gate-msg" class="gate-msg" aria-live="polite"></p>
+        <button class="gate-btn" type="submit">点亮这棵树</button>
+        <button class="gate-skip" type="button" id="gate-skip">没有邀请码，随便看看</button>
+      </form>
+    </div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+  <script src="./src/gate.js"></script>
+
+  <!-- 移动端：闲置 5 秒自动收起控件，轻点任意处唤回（桌面端不启用） -->
+  <script>
+    (function () {
+      if (!window.matchMedia('(max-width: 760px)').matches) return;
+      var timer = null, hidden = false;
+      var restore = document.getElementById('btn-restore-hud');
+      function hideHud() {
+        if (document.body.classList.contains('gated')) return;
+        document.body.classList.add('clean-mode');
+        if (restore) restore.classList.remove('hidden');
+        hidden = true;
+      }
+      function showHud() {
+        document.body.classList.remove('clean-mode');
+        if (restore) restore.classList.add('hidden');
+        hidden = false;
+        arm();
+      }
+      function arm() {
+        clearTimeout(timer);
+        timer = setTimeout(hideHud, 5000);
+      }
+      document.addEventListener('xmas:unlocked', arm);
+      document.addEventListener('pointerdown', function (e) {
+        var t = e.target;
+        var onRestore = t && typeof t.closest === 'function' && t.closest('.restore-hud');
+        if (hidden && !onRestore) showHud();
+        else arm();
+      }, { passive: true });
+      arm();
+    })();
+  </script>
+</body>
+</html>
